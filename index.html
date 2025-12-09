@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rent Status Updater</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa6b2;
+      --paid:#16a34a; --due:#dc2626; --vacant:#f59e0b;
+      font-family: Inter, system-ui, Arial;
+    }
+    body{margin:0;background:var(--bg);color:#e6eef6;padding:20px}
+    .app{max-width:920px;margin:0 auto}
+    h1{margin:0 0 8px;font-size:20px}
+    p.lead{color:var(--muted);margin:0 0 18px}
+    .grid{display:grid;grid-template-columns:320px 1fr;gap:18px}
+    .panel{background:var(--card);padding:12px;border-radius:10px}
+    .unit{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;margin-bottom:8px;cursor:pointer}
+    .meta{display:flex;gap:10px;align-items:center}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .name{font-weight:700}
+    .small{font-size:13px;color:var(--muted)}
+    label{display:block;font-size:12px;color:var(--muted);margin-top:10px}
+    input,select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .actions{display:flex;gap:8px;margin-top:12px}
+    button{padding:8px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+    button.primary{background:var(--paid);color:#012}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .status-pill{padding:6px 10px;border-radius:999px;font-weight:700}
+    .status-paid{background:rgba(22,163,74,0.12);color:var(--paid)}
+    .status-due{background:rgba(220,38,38,0.08);color:var(--due)}
+    .status-vacant{background:rgba(245,158,11,0.09);color:var(--vacant)}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Rent Status Updater</h1>
+    <p class="lead">Simple UI: pick a unit, set status & rent, hit **Send to n8n**. That's it.</p>
+
+    <div class="grid">
+      <div class="panel" id="unitsPanel">
+        <strong style="display:block;margin-bottom:10px">Units</strong>
+        <div id="unitsList"></div>
+        <div style="margin-top:12px">
+          <button class="ghost" id="loadSample">Load sample</button>
+        </div>
+      </div>
+
+      <div class="panel" id="editorPanel">
+        <strong id="editorTitle">Select a unit</strong>
+
+        <div id="editor" style="display:none">
+          <label>Unit ID / Name</label>
+          <input id="unitName" />
+
+          <label>Rent amount (₹)</label>
+          <input id="rentAmt" type="number" />
+
+          <label>Paid date</label>
+          <input id="paidDate" type="date" />
+
+          <label>Status</label>
+          <select id="statusSelect">
+            <option value="Paid">Paid</option>
+            <option value="Due">Due</option>
+            <option value="Vacant">Vacant</option>
+          </select>
+
+          <label>Optional note</label>
+          <input id="note" />
+
+          <div class="actions">
+            <button class="primary" id="sendBtn">Send to n8n</button>
+            <button class="ghost" id="localSaveBtn">Save locally</button>
+          </div>
+
+          <div style="margin-top:10px" class="small">
+            The UI will POST a JSON payload to your n8n webhook URL. Replace <code>WEBHOOK_URL</code> in the script.
+          </div>
+        </div>
+
+        <div id="result" style="margin-top:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- CONFIG: replace this with your n8n WEBHOOK URL ----------
+    const WEBHOOK_URL = 'http://localhost:5678/webhook/cd0305c4-5204-4071-bc59-79e4e07c9112'; // <<-- CHANGE THIS
+    // Optional security header you can check in n8n:
+    const WEBHOOK_SECRET_KEY = ''; // set to '' if you don't want to use
+
+    // ---------- simple in-memory list ----------
+    let units = [];
+
+    // UI refs
+    const unitsList = document.getElementById('unitsList');
+    const editor = document.getElementById('editor');
+    const editorTitle = document.getElementById('editorTitle');
+    const unitName = document.getElementById('unitName');
+    const rentAmt = document.getElementById('rentAmt');
+    const paidDate = document.getElementById('paidDate');
+    const statusSelect = document.getElementById('statusSelect');
+    const note = document.getElementById('note');
+    const result = document.getElementById('result');
+
+    let selectedIdx = null;
+
+    // Sample loader for testing
+    document.getElementById('loadSample').addEventListener('click', ()=>{
+      units = [
+        {id:'A-101',name:'A-101',status:'Due',rent:7000,paidDate:'',note:''},
+        {id:'A-102',name:'A-102',status:'Paid',rent:8000,paidDate:'2025-12-01',note:''},
+        {id:'B-201',name:'B-201',status:'Vacant',rent:0,paidDate:'',note:''}
+      ];
+      renderUnits();
+    });
+
+    function renderUnits(){
+      unitsList.innerHTML = '';
+      units.forEach((u,i)=>{
+        const el = document.createElement('div');
+        el.className = 'unit';
+        el.addEventListener('click', ()=>selectUnit(i));
+        const meta = document.createElement('div'); meta.className='meta';
+        const dot = document.createElement('div'); dot.className='dot';
+        dot.style.background = (u.status==='Paid')? 'var(--paid)' : (u.status==='Due')? 'var(--due)' : 'var(--vacant)';
+        const nm = document.createElement('div'); nm.innerHTML = `<div class="name">${u.name}</div><div class="small">Rent: ₹${u.rent||0}</div>`;
+        meta.appendChild(dot); meta.appendChild(nm);
+        const right = document.createElement('div');
+        right.innerHTML = `<div class="small">${u.status}</div>`;
+        el.appendChild(meta); el.appendChild(right);
+        unitsList.appendChild(el);
+      });
+    }
+
+    function selectUnit(i){
+      selectedIdx = i;
+      const u = units[i];
+      editorTitle.innerText = `Edit ${u.name}`;
+      editor.style.display = 'block';
+      unitName.value = u.name;
+      rentAmt.value = u.rent||'';
+      paidDate.value = u.paidDate||'';
+      statusSelect.value = u.status||'Due';
+      note.value = u.note||'';
+      result.innerText = '';
+    }
+
+    document.getElementById('localSaveBtn').addEventListener('click', ()=>{
+      if(selectedIdx===null){ alert('Select a unit'); return; }
+      const u = units[selectedIdx];
+      u.name = unitName.value || u.name;
+      u.rent = Number(rentAmt.value)||0;
+      u.paidDate = paidDate.value || '';
+      u.status = statusSelect.value;
+      u.note = note.value || '';
+      renderUnits();
+      result.style.color = 'var(--muted)'; result.innerText = 'Saved locally.';
+    });
+
+    document.getElementById('sendBtn').addEventListener('click', async ()=>{
+      if(selectedIdx===null){ alert('Select a unit'); return; }
+      const payload = buildPayload(units[selectedIdx]);
+      // update local copy first
+      units[selectedIdx].name = unitName.value || units[selectedIdx].name;
+      units[selectedIdx].rent = Number(rentAmt.value)||0;
+      units[selectedIdx].paidDate = paidDate.value || '';
+      units[selectedIdx].status = statusSelect.value;
+      units[selectedIdx].note = note.value || '';
+
+      renderUnits();
+      result.style.color = 'var(--muted)'; result.innerText = 'Sending...';
+
+      try {
+        const headers = {'Content-Type':'application/json'};
+        if(WEBHOOK_SECRET_KEY) headers['x-webhook-secret'] = WEBHOOK_SECRET_KEY;
+        const resp = await fetch(WEBHOOK_URL, {
+          method:'POST',
+          headers,
+          body: JSON.stringify(payload),
+          mode: 'cors'
+        });
+        if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const body = await resp.text();
+        result.style.color = 'var(--paid)'; result.innerText = 'Sent — n8n responded: ' + (body||'ok');
+      } catch(err) {
+        result.style.color = 'var(--due)'; result.innerText = 'Send failed: ' + err.message;
+        console.error(err);
+      }
+    });
+
+    function buildPayload(unit){
+      // exact schema we expect in n8n. Keep small and explicit.
+      return {
+        timestamp: new Date().toISOString(),
+        unitId: unit.id || unit.name,
+        unitName: unit.name,
+        rentAmount: Number(rentAmt.value || unit.rent || 0),
+        paidDate: paidDate.value || unit.paidDate || '',
+        status: statusSelect.value || unit.status || 'Due',
+        note: note.value || unit.note || '',
+        source: 'rent-status-ui'
+      };
+    }
+
+    // initial quick sample
+    units = [
+      {id:'A-101',name:'A-101',status:'Due',rent:7000,paidDate:'',note:''},
+      {id:'A-102',name:'A-102',status:'Paid',rent:8000,paidDate:'2025-12-01',note:''},
+      {id:'B-201',name:'B-201',status:'Vacant',rent:0,paidDate:'',note:''}
+    ];
+    renderUnits();
+  </script>
+</body>
+</html>

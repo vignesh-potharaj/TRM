@@ -1,0 +1,42 @@
+i making a website for landlords to track their property 
+
+the overview
+- the home needs a welcome message 
+-there has to be several dropdowns for each floor 
+- the dropdowns have to mention number of pending rents for each floor ( 3 pending)
+-when i click on the dropdown all the property which are listed on the floor have to be displayed
+--green for ones which have paid the rent
+--red for ones which haven't paid the rent
+--yellow for ones which are vacant
+-on clicking the  property the property details, history  and tenant basic profile have to be displayed
+-property details   rent to be paid 
+                           Paid date 
+                           Mode of payment
+                           Electricity biil paymet status
+                            Maintance amount  status
+                            Payment  remarks
+ 			    overall  room maintance
+User profile     ----  aadhar card
+                             Photo in front of the property
+                             Date of join
+                             Advance paid 
+                             Rent payment time
+                             Mode of advance payment 
+                             Type of property
+			     Room electricity bill no
+
+
+-we need ui which updates all of the 
+			  rent to be paid 
+                           Paid date 
+                           Mode of payment
+                           Electricity biil paymet status
+                            Maintance amount  status
+                            Payment  remarks
+ 			    overall  room maintance 
+	into an excel sheet
+
+
+
+
+
